@@ -480,12 +480,33 @@ body.mm-armed ::selection{ background:var(--mm-accent-soft); }
   function isProseBlock(node){ return !!(node && /^(P|LI|H1|H2|H3|H4|H5|H6|BLOCKQUOTE|PRE)$/.test(node.tagName)); }
   function hasMeaningfulAttrs(node){ return !!(node && (node.id || node.getAttribute("role") || node.getAttribute("aria-label") || node.getAttribute("data-mm-target") || node.getAttribute("data-testid"))); }
   function usefulClass(node){ if(!node || !node.classList || !node.classList.length) return false;
-    var generic=/^(wrapper|container|inner|outer|content|row|col|grid|flex|stack|section|block|item)$/i;
+    var generic=/^(wrapper|container|inner|outer|content|row|col|grid|flex|stack|section|block|item|page|shell|layout|header|footer|main)$/i;
     return Array.prototype.some.call(node.classList, function(c){ return !generic.test(c) && !/^mm-/.test(c); }); }
+  function isPageShellTarget(node){ if(!node || node.nodeType!==1 || node.getAttribute("data-mm-target")) return false;
+    var tag=node.tagName, role=(node.getAttribute("role")||"").toLowerCase();
+    if(tag==="MAIN" || role==="main") return true;
+    if(tag!=="DIV" && tag!=="SECTION") return false;
+    var r=rectOf(node); if(!r) return false;
+    var name=((node.id||"")+" "+(typeof node.className==="string"?node.className:"")).toLowerCase();
+    var rootish=node.parentElement===document.body || node.parentElement===document.documentElement;
+    var bodyRect=rectOf(document.body), availableW=Math.min(innerWidth,(bodyRect&&bodyRect.width)||innerWidth);
+    var broad=r.width>=availableW*.8 && r.height>=innerHeight*.75;
+    return broad && (rootish || /(^|[\s_-])(app|page|root|shell|layout|viewport)([\s_-]|$)/.test(name)); }
   function rectSimilar(a,b){ if(!a||!b) return false; return Math.abs(a.left-b.left)<2 && Math.abs(a.top-b.top)<2 && Math.abs(a.width-b.width)<4 && Math.abs(a.height-b.height)<4; }
   function pathFromEvent(e){ var p=[]; try{ p=e.composedPath?e.composedPath():[]; }catch(err){ p=[]; }
     if(!p.length){ var n=e.target; while(n){ p.push(n); n=n.parentNode; } }
-    return p.filter(function(n){ return n && n.nodeType===1 && isVisibleTarget(n); }); }
+    var raw=(e && e.target && e.target.nodeType===1)?e.target:null, seen=[];
+    function add(n){ if(n && n.nodeType===1 && seen.indexOf(n)<0) seen.push(n); }
+    p.forEach(add);
+    // Some hosts put a broad page shell above their visual children. Recover descendants at the
+    // pointer position, but only inside the reported hit subtree, so unrelated overlapping UI is
+    // never pulled into the candidate chain.
+    if(raw && document.elementsFromPoint && isFinite(e.clientX) && isFinite(e.clientY)){
+      try{ document.elementsFromPoint(e.clientX,e.clientY).forEach(function(n){
+        if(n!==raw && raw.contains(n)){ var cur=n; while(cur && cur!==raw){ add(cur); cur=cur.parentElement; } }
+      }); }catch(err){}
+    }
+    return seen.filter(function(n){ return isVisibleTarget(n) && !isPageShellTarget(n); }); }
   function scoreTarget(node, hit, inMarkdown){
     var score=0, tag=node.tagName, r=rectOf(node), pr=node.parentElement&&rectOf(node.parentElement);
     if(node===hit) score+=8;
@@ -506,13 +527,13 @@ body.mm-armed ::selection{ background:var(--mm-accent-soft); }
     if(!raw || isOurs(raw)) return { el:null, chain:[], index:-1 };
     var path=pathFromEvent(e), inMarkdown=!!(raw.closest && raw.closest(".doc"));
     var scored=path.map(function(n,i){ return { el:n, i:i, score:scoreTarget(n, raw, inMarkdown) }; }).filter(function(x){ return x.score>-20; });
-    var hitTable = raw.closest && raw.closest("td,th,tr,thead,tbody,tfoot,caption,table");
+    var hitTable = path.find(function(n){ return isTablePart(n); }) || (raw.closest && raw.closest("td,th,tr,thead,tbody,tfoot,caption,table"));
     if(hitTable){
       var tableChain=path.filter(function(n){ return isTablePart(n) || (scoreTarget(n, raw, inMarkdown)>-20 && n!==document.body && n!==document.documentElement); });
       if(tableChain.indexOf(hitTable)<0) tableChain.unshift(hitTable);
       return { el:hitTable, chain:tableChain, index:Math.max(0, tableChain.indexOf(hitTable)) };
     }
-    if(!scored.length) return { el:raw, chain:[raw], index:0 };
+    if(!scored.length) return { el:null, chain:[], index:-1 };
     scored.sort(function(a,b){ return b.score-a.score || a.i-b.i; });
     var best=scored[0].el, bestIdx=path.indexOf(best);
     var chain=path.filter(function(n){ return scoreTarget(n, raw, inMarkdown)>-20; });
@@ -530,10 +551,13 @@ body.mm-armed ::selection{ background:var(--mm-accent-soft); }
     return a;
   }
   function elementAnchorFor(node){ return { kind:"element", selector:cssPath(node), where:whereLabel(node), desc:selfDesc(node), quote:quoteOf(node) }; }
+  function generalAnchor(){ return { kind:"general", selector:"", where:"General feedback (not location-specific)", desc:"", quote:"" }; }
   function primaryAnchorForClick(e){
     var raw=(e && e.target && e.target.nodeType===1) ? e.target : null;
     var block=markdownBlockFor(raw); if(block) return { anchor:textAnchorForBlock(block), rect:anchorRect({kind:"element", selector:cssPath(block)})||rectOf(block), el:block };
-    var target=lockedEl || chooseTargetFromEvent(e, true); if(!target || isOurs(target)) return null;
+    var choice=resolveIntentTarget(e), target=(lockedEl && choice.chain.indexOf(lockedEl)>=0)?lockedEl:null;
+    if(!target){ setTargetChoice(choice, true); target=choice.el; }
+    if(!target || isOurs(target)) return null;
     return { anchor:elementAnchorFor(target), rect:rectOf(target), el:target };
   }
 
@@ -736,7 +760,7 @@ body.mm-armed ::selection{ background:var(--mm-accent-soft); }
     popReturnFocus = document.activeElement;
     pending=p; lockedEl=null; popMoved=false;
     var pr=p.primary;
-    popKind.textContent = pr.kind==="text"?"TEXT":"ELEMENT";
+    popKind.textContent = pr.kind==="text"?"TEXT":(pr.kind==="general"?"GENERAL":"ELEMENT");
     popWhere.textContent = pr.where;
     var isEdit=!!p.editId;
     var modeLabel = isEdit ? ("Editing · Note "+ordinalOf(p.editId)) : "New note";
@@ -807,6 +831,7 @@ body.mm-armed ::selection{ background:var(--mm-accent-soft); }
   function buildVisuals(n){
     clearVisuals(n.id); vis[n.id]=[];
     n.anchors.forEach(function(a,i){
+      if(a.kind==="general") return;
       var v={ anchor:a };
       v.pin=el("div","mm-pin"+(i>0?" mm-pin-ref":"")); v.pin.dataset.id=n.id; v.pin.style.display="none"; v.pin.setAttribute("role","button"); v.pin.setAttribute("tabindex","0");
       v.pin.addEventListener("click", function(ev){ ev.stopPropagation(); clearTimeout(_rowClickTimer); if(pending) return; _rowClickTimer=setTimeout(function(){ revealNote(n.id); }, 220); });
@@ -860,7 +885,7 @@ body.mm-armed ::selection{ background:var(--mm-accent-soft); }
     var n=noteById(id); if(!n) return; var a=n.anchors[0], v=(vis[id]||[])[0];
     // page side: scroll the anchor into view, then flash its pin/box
     if(a.kind==="element"){ var t=resolveEl(a); if(t) t.scrollIntoView({block:"center",inline:"nearest"}); }
-    else { var rg=ensureRange(a); if(rg){ (rg.startContainer.parentElement||document.body).scrollIntoView({block:"center"}); } }
+    else if(a.kind==="text"){ var rg=ensureRange(a); if(rg){ (rg.startContainer.parentElement||document.body).scrollIntoView({block:"center"}); } }
     scheduleReposition();
     if(v){ setTimeout(function(){
       if(v.box){ v.box.classList.remove("mm-flash"); void v.box.offsetWidth; v.box.classList.add("mm-flash"); }
@@ -920,8 +945,8 @@ body.mm-armed ::selection{ background:var(--mm-accent-soft); }
   function guideText(){
     if(copyRef) return "<b>Copy-ref on.</b> Click an element (or select text) to copy its <b>[ref: …]</b> to the clipboard. Toggle off or press <b>Esc</b> to stop.";
     return mode
-    ? "<b>On.</b> Select text or click an element to note it. <b>↑/↓</b> resize the element pick. Click a <b>mark</b> to edit. While a note is open, click an element (or select text) to insert a <b>[ref: …]</b>. <b>Esc</b> exits."
-    : "Start Markup Mode, then <b>select text</b> (comment on a claim) or <b>click an element</b> (design note). Click a <b>mark</b> to reopen a note. Drag the header to move · use the dock icons to float, dock-left, or dock-right."; }
+    ? "<b>On.</b> Select text or click an element to note it; click empty page space for <b>general feedback</b>. <b>↑/↓</b> resize the element pick. Click a <b>mark</b> to edit. While a note is open, click an element (or select text) to insert a <b>[ref: …]</b>. <b>Esc</b> exits."
+    : "Start Markup Mode, then <b>select text</b> (comment on a claim), <b>click an element</b> (design note), or click empty page space for general feedback. Click a <b>mark</b> to reopen a note. Drag the header to move · use the dock icons to float, dock-left, or dock-right."; }
   function renderDock(){
     setHandleExpanded();
     recomputeOrdinals();
@@ -937,16 +962,16 @@ body.mm-armed ::selection{ background:var(--mm-accent-soft); }
     if(sortSeg) setSegActive(sortSeg, dockState.sort);
     listEl.classList.toggle("mm-manual", dockState.sort==="manual");
     handle.querySelector(".mm-count").textContent = notes.length? ("Markup · "+notes.length) : "Markup";
-    if(!notes.length){ listEl.innerHTML='<div class="mm-empty">No notes yet.<br>Start Markup Mode, then select text or click an element.</div>'; }
+    if(!notes.length){ listEl.innerHTML='<div class="mm-empty">No notes yet.<br>Start Markup Mode, then select text, click an element, or click empty page space.</div>'; }
     else { listEl.innerHTML="";
       var ordered=orderedNotes();
       var hasActive=notes.some(function(n){ return n.id===activeId; });
-      ordered.forEach(function(n,idx){ var p=primaryOf(n), nrefs=n.anchors.length-1; var ord=idx+1; var isActive=n.id===activeId; var row=el("div","mm-row"+(isActive?" mm-row-active":"")); row.dataset.id=n.id;
+      ordered.forEach(function(n,idx){ var p=primaryOf(n), nrefs=n.anchors.length-1, kindLabel=p.kind==="text"?"text":(p.kind==="general"?"general":"element"); var ord=idx+1; var isActive=n.id===activeId; var row=el("div","mm-row"+(isActive?" mm-row-active":"")); row.dataset.id=n.id;
         row.setAttribute("role","listitem");
-        row.setAttribute("aria-label", ord+" · "+(p.kind==="text"?"text":"element")+" · "+p.where+" · "+squish(n.comment,80));
+        row.setAttribute("aria-label", ord+" · "+kindLabel+" · "+p.where+" · "+squish(n.comment,80));
         if(isActive) row.setAttribute("aria-current","true"); else row.removeAttribute("aria-current");
         row.setAttribute("tabindex", (isActive || (!hasActive && idx===0)) ? "0" : "-1");
-        row.innerHTML='<span class="mm-rgrip" aria-hidden="true" title="Drag to reorder">'+ICON.grip+'</span><div class="mm-num">'+ord+'</div><div class="mm-rmeta"><div class="mm-rkind">'+(p.kind==="text"?"text":"element")+' · '+escapeHtml(p.where)+(nrefs>0?(' · +'+nrefs+' ref'+(nrefs>1?'s':'')):'')+'</div>'+
+        row.innerHTML='<span class="mm-rgrip" aria-hidden="true" title="Drag to reorder">'+ICON.grip+'</span><div class="mm-num">'+ord+'</div><div class="mm-rmeta"><div class="mm-rkind">'+kindLabel+' · '+escapeHtml(p.where)+(nrefs>0?(' · +'+nrefs+' ref'+(nrefs>1?'s':'')):'')+'</div>'+
           (p.quote?'<div class="mm-rquote">“'+escapeHtml(squish(p.quote,80))+'”</div>':'')+
           '<div class="mm-rtext">'+escapeHtml(n.comment)+'</div></div><button class="mm-redit" title="edit" aria-label="Edit note '+ord+'">'+ICON.pencil+'</button><button class="mm-rdel" title="delete" aria-label="Delete note '+ord+'">'+ICON.trash+'</button>';
         listEl.appendChild(row); }); }
@@ -1193,7 +1218,7 @@ body.mm-armed ::selection{ background:var(--mm-accent-soft); }
     var L=[], name=TITLE.replace(/^.*?·\s*/,"");
     L.push("# Feedback — "+name+" (review)");
     L.push("Source: "+SRC_PATH+" · "+notes.length+" note"+(notes.length===1?"":"s")+" · "+new Date().toISOString().slice(0,10));
-    L.push("How to apply each note: its Locator is the surrounding text with the exact edit span wrapped in ⟪ ⟫. Find that span in the artifact — whitespace and markup may differ from this rendered text, so match on the words, not byte-for-byte. If it resolves to exactly one place, act on it (edit only what was inside ⟪ ⟫); if it resolves to zero or several places, do not guess — report that note as unresolved. Quote repeats the span alone; Before/After give the same context separately. The Selector is a stale positional hint and may be wrong; never use it to choose between repeated lines.");
+    L.push("How to apply each note: for text notes, Locator is the surrounding text with the exact edit span wrapped in ⟪ ⟫. Find that span in the artifact — whitespace and markup may differ from this rendered text, so match on the words, not byte-for-byte. If it resolves to exactly one place, act on it (edit only what was inside ⟪ ⟫); if it resolves to zero or several places, do not guess — report that note as unresolved. Quote repeats the span alone; Before/After give the same context separately. For element notes, Selector is a stale positional hint and may be wrong. General notes are explicitly not location-specific.");
     L.push("Assumptions: you have the original artifact named in Source: above (this Markdown is the deliverable, not any *.markup.html); the Source path was captured on the reviewer's machine.");
     L.push("");
     orderedNotes().forEach(function(n,idx){
@@ -1204,7 +1229,7 @@ body.mm-armed ::selection{ background:var(--mm-accent-soft); }
       if(p.quote && (p.prefix || p.suffix)) L.push('Locator: "'+mdEsc(p.prefix||"")+'⟪'+mdEsc(p.quote)+'⟫'+mdEsc(p.suffix||"")+'"');
       if(p.prefix) L.push('Before: "'+mdEsc(p.prefix)+'"');
       if(p.suffix) L.push('After: "'+mdEsc(p.suffix)+'"');
-      L.push("Selector (hint): "+p.selector);
+      if(p.selector) L.push("Selector (hint): "+p.selector);
       n.anchors.slice(1).forEach(function(a,i){
         L.push("Also refers to ["+(i+1)+"] · "+a.kind+": "+a.where);
         if(a.quote) L.push('  Quote: "'+mdEsc(a.quote)+'"');
@@ -1244,7 +1269,11 @@ body.mm-armed ::selection{ background:var(--mm-accent-soft); }
   function onClick(e){ if(isOurs(e.target)) return; if(popMoving) return; if(!mode) return;
     if(pending){ refModActive=addRefModHeld(e); scheduleReposition(); var psel=window.getSelection(); if(psel && !psel.isCollapsed && (""+psel).trim()) return; if(!refModActive) return; e.preventDefault(); e.stopPropagation(); var pp=primaryAnchorForClick(e); if(!pp||!pp.anchor) return; insertRef(pp.anchor); lockedEl=null; return; }
     var sel=window.getSelection(); if(sel && !sel.isCollapsed && (""+sel).trim()) return;
-    e.preventDefault(); e.stopPropagation(); var picked=primaryAnchorForClick(e); if(!picked||!picked.anchor) return;
+    e.preventDefault(); e.stopPropagation(); var picked=primaryAnchorForClick(e);
+    if(!picked || !picked.anchor){
+      if(copyRef) return;
+      picked={ anchor:generalAnchor(), rect:{left:e.clientX,right:e.clientX,top:e.clientY,bottom:e.clientY,width:0,height:0}, el:null };
+    }
     if(copyRef){ copyReference(picked.anchor, {x:e.clientX, y:e.clientY}); lockedEl=null; return; }
     lockedEl=picked.el; openPopupFor({ primary:picked.anchor, rect:picked.rect }); }
   function onUp(e){ if(isOurs(e.target)) return; if(!mode) return;

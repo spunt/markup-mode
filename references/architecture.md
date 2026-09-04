@@ -12,8 +12,9 @@ Runtime config is read once at the top of the IIFE from an optional `window.Mark
    without trace. → text highlighting uses the **CSS Custom Highlight API** (ranges styled via
    `::highlight(mm-note)`) instead of wrapping text in spans; element outlines/marks live in a
    separate fixed **overlay layer**, not inside host elements.
-2. **Unambiguous anchors.** Every note records a human breadcrumb + an exact quote (text) or a CSS
-   selector (element). Marks/outlines make the on-screen target obvious.
+2. **Unambiguous scope.** Located notes record a human breadcrumb + an exact quote (text) or a CSS
+   selector (element). General notes are explicitly labeled not location-specific. Marks/outlines
+   make located targets obvious; general notes intentionally have no page visual.
 3. **No backend.** State is `localStorage`; output is Markdown via clipboard/Blob download.
 4. **Adapts to host.** Theme via CSS variables; breadcrumbs via generic landmarks/headings.
 
@@ -26,7 +27,7 @@ note = {
   ts,
   anchors: [ primary ]    // array; currently length 1 (see "anchors" note below)
 }
-anchor = { kind:"text"|"element", selector, quote?, startOff?, endOff?, desc?, where, _range? }
+anchor = { kind:"text"|"element"|"general", selector, quote?, startOff?, endOff?, desc?, where, _range? }
 ```
 
 - `selector` — a CSS path from `body` (`#id` shortcut where available, else `tag:nth-of-type(k)`).
@@ -37,6 +38,8 @@ anchor = { kind:"text"|"element", selector, quote?, startOff?, endOff?, desc?, w
   text nodes re-paints, and duplicate quotes resolve to the exact original occurrence. Legacy notes
   saved before this existed have no offsets and fall back to `quote`.
 - `where` — the human breadcrumb (`sideOf › sectionOf › selfDesc`).
+- `general` anchors use an empty `selector`/`quote` and the fixed `where` label
+  `General feedback (not location-specific)`.
 - `_range` — a live `Range` cached at runtime for text anchors; **stripped on persist** (a JSON
   replacer drops `_range`). On load `ensureRange()` rebuilds it via `rangeFromOffsets()` first, then
   falls back to `rangeFromQuote()` (first-match `TreeWalker`) for legacy notes.
@@ -48,7 +51,8 @@ history), so in practice every note has exactly one anchor. The array + the comp
 
 ## Visual model
 
-`vis: { [noteId]: [ {anchor, pin, box?, range?} ] }` — one visual entry per anchor.
+`vis: { [noteId]: [ {anchor, pin, box?, range?} ] }` — one visual entry per located anchor. A
+general note keeps an empty visual array.
 
 - `pin` — a `.mm-pin` in the overlay; `dataset.id` links it back to the note; click → `openEditNote`.
 - `box` — a `.mm-out` outline (element anchors only).
@@ -87,10 +91,15 @@ scroll (capture-phase, to catch inner scroll containers), resize, and after any 
 - **Capture (`resolveIntentTarget`/`onUp`/`onClick`):** a non-collapsed selection on mouseup → text
   anchor (range cloned, `expandToWords()` snaps boundaries, `offsetInEl` records
   `startOff`/`endOff`). A click with no selection runs through `resolveIntentTarget()` before
-  becoming an element anchor: candidates from the event path are scored so real controls,
+  becoming an element anchor: candidates from the event path and related descendants painted at
+  the pointer are scored so real controls,
   semantic/component boundaries, useful classes/attributes, and prose blocks beat anonymous wrapper
-  `div`/`span` nodes. `↑/↓` in `onModeKey` walks the resolver's meaningful target chain rather than
-  raw parent/first-child. In Markdown previews (`.doc`), clicks on prose blocks (`p`, `li`,
+  `div`/`span` nodes. `main`, `[role=main]`, and oversized page/root shells are excluded unless the
+  host explicitly opts them in with `data-mm-target`; this prevents page shells from outranking
+  descendants and leaves genuine empty shell space with no candidate. `onClick` turns that empty
+  result into a `general` anchor rather than fabricating an element location. `↑/↓` in `onModeKey`
+  walks the resolver's meaningful target chain rather than raw parent/first-child. In Markdown
+  previews (`.doc`), clicks on prose blocks (`p`, `li`,
   headings, `blockquote`, `pre`) become whole-block **text** anchors; links/images/tables/controls
   remain element anchors. Each opens the popup, or — if a popup is already open and the add-ref
   modifier is held — inserts a `[ref:]` (`insertRef`), or — if Copy-ref is enabled — copies a ref
@@ -110,7 +119,8 @@ scroll (capture-phase, to catch inner scroll containers), resize, and after any 
   `revealNote` — scrolls the anchor into view, flashes pin/box, scrolls/flashes the dock row, and
   marks the note **active** (`setActive`: `mm-row-active` + `mm-pin-active`, persistent until another
   is selected or `Esc`). It does NOT arm mode; minimized marks still reveal, and `PREFS.openOnReveal`
-  decides whether reveal expands the dock. **Editing** is a separate gesture — double-click a
+  decides whether reveal expands the dock. General notes skip the page-side scroll/flash and reveal
+  only their dock row. **Editing** is a separate gesture — double-click a
   mark/row, or the row's `✎` button — routed through `openEditNote` (which arms mode for `[ref:]`).
 - **Notes-list keyboard nav**: the list is `role="list"`, rows `role="listitem"` with a roving
   `tabindex` and `aria-current` on the active row; `↑/↓` move focus, `Enter`/`Space` reveal. The
@@ -158,8 +168,8 @@ scroll (capture-phase, to catch inner scroll containers), resize, and after any 
   appended inside the dock (not `document.body`) so `isOurs()` short-circuits `onClick`, preventing
   Export from spawning a phantom note or copying a ref.
 
-- **Compiled-export format — quote-first attribution** (`compile`/`fullText`/`quoteOf`): every note
-  (text *and* element) emits a `Quote` field. For text notes, `Quote` is the exact selected string;
+- **Compiled-export format — quote-first attribution** (`compile`/`fullText`/`quoteOf`): every
+  located note (text and element) emits a `Quote` field. For text notes, `Quote` is the exact selected string;
   ≤32-char `Before:`/`After:` context strings (`prefix`/`suffix`, captured at selection time via
   the W3C/Hypothesis `TextQuoteSelector` pattern) are emitted when present — legacy notes without them
   gracefully omit those lines. For element notes, `Quote` is the element's visible text,
@@ -168,7 +178,8 @@ scroll (capture-phase, to catch inner scroll containers), resize, and after any 
   (hint):` is labeled as a positional fallback that may drift if the artifact was regenerated; two
   assumptions are stated (the agent has the original artifact named in `Source:`; the `.md` is the
   deliverable, not any `.markup.html`). Internal shorthand labels: `CTX` (text note context block)
-  and `ELQ` (element quote derivation).
+  and `ELQ` (element quote derivation). General notes emit only their explicit non-location `Where`
+  label and comment—never a selector or quote.
 
 - **Persistence model — localStorage-primary with embedded seed** (`load`/`serializeNotes`/`loadEmbedded`):
   notes live in `localStorage` keyed by namespace. On mount, `load()` checks localStorage first; if

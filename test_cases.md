@@ -28,6 +28,7 @@ The demo's localStorage namespace is `markup-mode:index.html`.
 - [ ] Type a note, click elsewhere, reopen the same selection → draft text is still there.
 - [ ] Save → the text stays highlighted; a mark appears; the dock count increments.
 - [ ] Click an element → outline + popup; nested controls resolve to the control, card/component text resolves to the intended component boundary, and `↑/↓` grows/shrinks along meaningful ancestors/descendants before saving.
+- [ ] Hover/click a document shell (`main`, page/root container) over a real painted child → the child wins. Hover genuinely empty shell space → no outline; click it → a **GENERAL** popup labeled **“General feedback (not location-specific)”**. Saving creates a dock row but no page mark, selector, or quote.
 - [ ] In a Markdown-generated preview, click a paragraph/list item/heading/blockquote/code block → popup is **TEXT** with the whole block quote; click a link/image/table/control → popup remains **ELEMENT**.
 - [ ] **Single-click** a mark or a dock row → the note is *revealed + selected* (scrolls into view,
       stays highlighted with an active row/mark) but the editor does **not** open — and this works with
@@ -56,7 +57,7 @@ The demo's localStorage namespace is `markup-mode:index.html`.
 
 ## Automated scenarios + expected results
 
-These are encoded in `tests/regression.js` (479 checks) — the table below is the human-readable
+These are encoded in `tests/regression.js` (546 checks) — the table below is the human-readable
 summary; the script is the source of truth. Run `node tests/regression.js`.
 
 | Area | Action | Expected |
@@ -67,6 +68,7 @@ summary; the script is the source of truth. Run `node tests/regression.js`.
 | Save | Type + Save | one note in `localStorage`; `CSS.highlights.has('mm-note')` true; one `.mm-overlay .mm-pin`. |
 | Element anchor | Click a `.card`; type + Save | second note, `anchors[0].kind === 'element'`; two marks; selector recorded. |
 | Smart target | Click nested control / card heading | nested button resolves to `button`, not wrapper divs; card heading click resolves to the card/component boundary. |
+| Page-shell precedence | Dispatch a shell-targeted click over a real child; then hover/click empty shell space | painted child wins despite the reported shell target; empty space has no hover outline and opens a selector-free **GENERAL** note clearly labeled not location-specific. |
 | Markdown prose | Click paragraph/code block/link in generated Markdown preview | paragraph/code block become whole-block `TEXT` notes; link remains `ELEMENT`. |
 | Reveal/select | **Single-click** a dock row or mark | the row gets `.mm-row-active`, its mark `.mm-pin-active`; the popup does **not** open; works with mode **off** and does not arm mode. |
 | Mark salience (3-tier, bidirectional) | Hover, then click, dock rows with ≥2 notes | **Resting** marks stay clearly visible — strong borders (element) / full-accent underline (text) / pin opacity .8 — with only the *fill* pulled back, so an idle/minimized page still shows where every mark is, all at equal weight. **Hover** a row → its page mark + highlight lift (fuller fill, pin→1); hovering a mark lifts its row (bidirectional). **Click** pins it (persists; `mm-note-active` + ring/thicker underline). Pinning **clears on minimize** and a **new note auto-pins**. Subtle, not jarring. |

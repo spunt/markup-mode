@@ -9,7 +9,8 @@ Markup Mode is a single, self-contained block of HTML/CSS/JS that turns any web 
 reviewable surface. A reviewer starts Markup Mode, then:
 
 - **selects text** → the selection snaps to word boundaries, is highlighted in place, and the exact quote is captured (good for commenting on a specific claim or sentence), or
-- **clicks an element** → a numbered mark + outline labels it unambiguously (good for design notes on a card, chart, button, etc.).
+- **clicks an element** → a numbered mark + outline labels it unambiguously (good for design notes on a card, chart, button, etc.), or
+- **clicks empty page space** → creates a clearly labeled general note with no implied page location.
 
 Notes accumulate in a collapsible dock and **compile to tagged Markdown** (with a human "Where", the exact quote or a CSS selector, and the comment) that is copied or exported as a `.md` file to hand to an agent. Everything is client-side: notes live in `localStorage`; nothing is written to the host's content and no server is involved.
 
@@ -90,7 +91,8 @@ scripts/config.sh list                      # show every key = resolved value
 
 - **Enter/exit:** the dock's "Start Markup Mode" button or `Cmd/Ctrl+Shift+K` (configurable); `Esc` exits (or closes an open note first, or clears the selected note).
 - **Text anchor:** drag-select → popup beside the selection → type → Save. Draft text is persisted on every keystroke, so clicking away never loses it. The popup is titled **"New note"** with **Discard / Save note**.
-- **Element anchor:** hover/click runs through an intent resolver that prefers real controls, semantic/component boundaries, and prose blocks over anonymous wrapper nodes; `↑/↓` grows/shrinks along that meaningful target chain; click → popup → Save. A persistent outline + compact unnumbered mark label it. In Markdown previews, clicking prose blocks (`p`, `li`, headings, `blockquote`, `pre`) creates a whole-block **text** anchor instead of a generic element anchor, while links/images/tables/controls stay element targets.
+- **Element anchor:** hover/click runs through an intent resolver that prefers real controls, semantic/component boundaries, and prose blocks over anonymous wrapper nodes. Document shells such as `main` and oversized page/root containers are never ordinary element targets; if a shell obscures a painted descendant in hit-testing, the descendant still wins. `↑/↓` grows/shrinks along the remaining meaningful target chain; click → popup → Save. A persistent outline + compact unnumbered mark label it. In Markdown previews, clicking prose blocks (`p`, `li`, headings, `blockquote`, `pre`) creates a whole-block **text** anchor instead of a generic element anchor, while links/images/tables/controls stay element targets.
+- **General note:** clicking genuinely empty page-shell space opens a **GENERAL** note labeled **“General feedback (not location-specific)”**. It persists, edits, sorts, compiles, and exports like other notes, but intentionally creates no on-page pin, outline, selector, or quote.
 - **Navigate vs. edit (select-then-edit):** a *single* click on a mark or a dock row **reveals + selects** the note — its anchor scrolls into view and it gets a persistent active highlight (it does *not* open the editor and does not arm comment mode, so you can browse freely). Minimized marks remain clickable; the **Open dock on reveal** preference controls whether revealing a mark also expands the dock. To **edit**, double-click the mark or row, or click the row's **✎** button; the popup is then titled **"Editing · Note N"** with **Cancel / Save**. Deleting (the row's **✕**) shows an **Undo** toast for a few seconds.
 - **Cross-references:** while a note is open, hold **⌥ Alt/Option** and **click an element** (or **⌥-drag** to select a run of text) to insert a concise `[ref: <selector or "quote">]` token into the note text at the cursor (text refs carry the full quote, untruncated). The dashed candidate outline only appears while the add-reference modifier is held. A plain click, plain double-click, or plain selection while the popup is open is a no-op — the Alt modifier is what distinguishes adding a reference from the browser's own click/word-select. Copy-ref support copies that token to the clipboard instead of leaving a note when enabled; the default visible workflow is inline Alt insertion. The add-reference modifier is configurable (`keymap.addRef.mod`).
 - **Hover to view:** hovering a mark's pin (when comment mode is off) shows a floating tooltip with the note text — so shared/exported files can be browsed without entering comment mode.
@@ -124,6 +126,11 @@ Comment:
 Where: <breadcrumb>
 Quote: "the element's visible text (whitespace-collapsed, capped ~200 chars)"
 Selector (hint): <css path>
+Comment:
+> …
+
+## Note 3 · general
+Where: General feedback (not location-specific)
 Comment:
 > …
 

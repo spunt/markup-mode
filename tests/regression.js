@@ -328,6 +328,69 @@ const COPY_REF_ENABLED = false;
     /tr/.test(document.querySelector('.mm-popwhere').textContent)));
   await page.keyboard.press('Escape'); await page.waitForTimeout(40);
 
+  // SMART-SHELL: document-level containers are not selectable. If a host reports its shell as
+  // the event target despite a real descendant being painted at the pointer, the descendant wins;
+  // genuine empty shell space opens an explicitly location-independent GENERAL note.
+  {
+    const cg = await browser.newContext();
+    const pg = await cg.newPage({ viewport: { width: 1200, height: 800 } });
+    const shellErrors = [];
+    pg.on('pageerror', e => shellErrors.push(String(e)));
+    await pg.goto(`http://127.0.0.1:${PORT}/index.html`);
+    await pg.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('markup-mode')).forEach(k => localStorage.removeItem(k)));
+    await pg.reload(); await pg.waitForTimeout(120);
+    await pg.click('.mm-modebtn'); await pg.waitForTimeout(40);
+    await pg.evaluate(() => {
+      const main=document.querySelector('main'), card=document.querySelector('.card');
+      main.classList.add('page');
+      const cr=card.getBoundingClientRect();
+      const childPoint={x:cr.left+cr.width/2,y:cr.top+cr.height/2};
+      main.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:childPoint.x,clientY:childPoint.y}));
+    });
+    await pg.waitForTimeout(60);
+    check('SMART-SHELL1 child wins when main.page is the reported event target', await pg.evaluate(() =>
+      document.querySelector('.mm-pop').classList.contains('mm-open') &&
+      document.querySelector('.mm-popkind').textContent === 'ELEMENT' &&
+      /div\.card/.test(document.querySelector('.mm-popwhere').textContent) &&
+      !/main\.page/.test(document.querySelector('.mm-popwhere').textContent)));
+    await pg.keyboard.press('Escape'); await pg.waitForTimeout(40);
+    const blankPoint = await pg.evaluate(() => {
+      const main=document.querySelector('main'), r=main.getBoundingClientRect();
+      const point={x:r.left+2,y:Math.max(r.top+2,Math.min(innerHeight-30,r.bottom-2))};
+      if(document.elementFromPoint(point.x,point.y)!==main){
+        main.style.paddingLeft='90px'; point.x=main.getBoundingClientRect().left+2; point.y=90;
+      }
+      main.dispatchEvent(new MouseEvent('mousemove',{bubbles:true,clientX:point.x,clientY:point.y}));
+      return {point, hit:document.elementFromPoint(point.x,point.y)===main};
+    });
+    await pg.waitForTimeout(50);
+    check('SMART-SHELL2 empty main.page space has no hover selection', blankPoint.hit && await pg.evaluate(() =>
+      getComputedStyle(document.querySelector('.mm-out.mm-hover')).display === 'none'));
+    await pg.evaluate(({x,y}) => document.querySelector('main').dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:x,clientY:y})), blankPoint.point);
+    await pg.waitForTimeout(60);
+    check('SMART-SHELL3 empty space opens a clearly unanchored GENERAL note', await pg.evaluate(() =>
+      document.querySelector('.mm-pop').classList.contains('mm-open') &&
+      document.querySelector('.mm-popkind').textContent === 'GENERAL' &&
+      document.querySelector('.mm-popwhere').textContent === 'General feedback (not location-specific)'));
+    await pg.fill('.mm-pop textarea', 'overall feedback without a page location');
+    await pg.click('.mm-pop .mm-save'); await pg.waitForTimeout(60);
+    check('SMART-SHELL4 general note persists without selector or page mark', await pg.evaluate(() => {
+      const ns=JSON.parse(localStorage.getItem('markup-mode:index.html:notes')||'[]'), a=ns[0]&&ns[0].anchors[0];
+      return ns.length===1 && a.kind==='general' && !a.selector && document.querySelectorAll('.mm-overlay .mm-pin').length===0;
+    }));
+    await pg.click('.mm-compile'); await pg.waitForTimeout(40);
+    check('SMART-SHELL5 compiled general note is explicitly not location-specific', await pg.evaluate(() => {
+      const md=document.querySelector('.mm-compiled').value;
+      return /## Note 1 · general/.test(md) && /Where: General feedback \(not location-specific\)/.test(md) && !/Selector \(hint\):/.test(md);
+    }));
+    await pg.click('.mm-row[data-id="1"]'); await pg.waitForTimeout(280);
+    check('SMART-SHELL6 general note reveals in the dock without a page anchor', await pg.evaluate(() =>
+      document.querySelector('.mm-row[data-id="1"]').classList.contains('mm-row-active') &&
+      !document.querySelector('.mm-pop').classList.contains('mm-open')));
+    check('SMART-SHELL7 general-note flow has no page errors', shellErrors.length===0);
+    await cg.close();
+  }
+
   // S5: secondary-ref insertion while a note is open — Alt/Option-gated gesture.
   await page.dblclick('.mm-row[data-id="1"]');
   await page.waitForFunction(() => document.querySelector('.mm-pop').classList.contains('mm-open'), null, { timeout: 2000 });
@@ -402,7 +465,7 @@ const COPY_REF_ENABLED = false;
   check('B: Source line = host+path (not bare filename)', /Source: 127\.0\.0\.1:\d+\/index\.html/.test(compiled));
   check('S7 compile has Quote', /Quote:/.test(compiled));
   // ATTR: uniqueness-gate preamble present in the compiled header (Locator + exactly-one-else-report; Selector demoted)
-  check('ATTR: uniqueness-gate preamble (Locator, act-iff-unique, report-else)', /How to apply each note: its Locator/.test(compiled) && /exactly one place/.test(compiled) && /report that note as unresolved/.test(compiled) && /Selector is a stale positional hint/.test(compiled));
+  check('ATTR: uniqueness-gate preamble (Locator, act-iff-unique, report-else)', /How to apply each note: for text notes, Locator/.test(compiled) && /exactly one place/.test(compiled) && /report that note as unresolved/.test(compiled) && /Selector is a stale positional hint/.test(compiled));
   check('ATTR: assumptions preamble (needs original artifact; .md is the deliverable)', /Assumptions: you have the original artifact/.test(compiled) && /this Markdown is the deliverable, not any \*\.markup\.html/.test(compiled));
   // ATTR: Selector still emitted but explicitly labeled as a hint (not "Selector:")
   check('ATTR: selector emitted as a labeled hint, not the primary key', /Selector \(hint\): /.test(compiled) && !/^Selector: /m.test(compiled));
