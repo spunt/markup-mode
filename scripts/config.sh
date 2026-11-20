@@ -20,6 +20,7 @@
 #   shortcut            (chord string "mod+shift+k" OR key=value JSON)
 #   keymap.addRef.mod   keymap.resizeUp.key  keymap.copyRef
 #   behavior.themeMode  behavior.reduceMotion  behavior.showMarks  behavior.openOnReveal
+#   behavior.startMinimized
 #
 # Posture:
 #   • set / unset / validate are STRICT — a bad key or value exits non-zero and writes NOTHING.
@@ -62,6 +63,7 @@ KEYS = {
     "keymap.copyRef": "chord_or_null",
     "behavior.reduceMotion": "bool",
     "behavior.themeMode": "enum:auto,light,dark",
+    "behavior.startMinimized": "bool",
     "behavior.showMarks": "bool",
     "behavior.openOnReveal": "bool",
 }
@@ -75,6 +77,7 @@ DEFAULTS = {
     "keymap.copyRef": None,
     "behavior.reduceMotion": False,
     "behavior.themeMode": "auto",
+    "behavior.startMinimized": False,
     "behavior.showMarks": True,
     "behavior.openOnReveal": True,
 }
@@ -309,6 +312,7 @@ CANONICAL_HEADER = """\
 //       scripts/config.sh set shortcut "mod+shift+j"
 //       scripts/config.sh set keymap.addRef.mod shift
 //       scripts/config.sh set behavior.themeMode dark
+//       scripts/config.sh set behavior.startMinimized true
 //       scripts/config.sh unset accent          # revert one key to default
 //
 // Run  scripts/config.sh list  to see every key and its resolved value.
@@ -324,6 +328,7 @@ CANONICAL_HEADER = """\
 //   Host:      autoTheme
 //   Behavior:  behavior.reduceMotion  behavior.themeMode (auto|light|dark)
 //              behavior.showMarks  behavior.openOnReveal
+//              behavior.startMinimized (fresh dock only; saved open/closed wins)
 //
 // The file ships intentionally empty (only $schema) so applying with it present
 // reproduces today's defaults. Add only the keys you want to override.
@@ -405,12 +410,14 @@ if cmd in ("help", "-h", "--help"):
     print("  Host      autoTheme")
     print("  Behavior  behavior.reduceMotion  behavior.themeMode (auto|light|dark)")
     print("            behavior.showMarks  behavior.openOnReveal")
+    print("            behavior.startMinimized (fresh dock only; saved open/closed wins)")
     print("")
     print("Examples:")
     print("  config.sh set accent \"#3b82f6\"")
     print("  config.sh set shortcut \"mod+shift+m\"        # mod = Cmd/Ctrl")
     print("  config.sh set keymap.addRef.mod shift")
     print("  config.sh set behavior.themeMode dark")
+    print("  config.sh set behavior.startMinimized true")
     print("  config.sh unset accent")
     print("  config.sh list")
     print("")

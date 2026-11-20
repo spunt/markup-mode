@@ -30,9 +30,11 @@ custom `shortcut` — a known cosmetic limitation.)
   and `keymap.copyRef` (a chord, or `null` to disable). Runtime precedence stays
   `BUILTIN_KEYMAP < CFG.shortcut(toggle) < CFG.keymap < PREFS.keymap`.
 - **`prefs`** — initial runtime preferences seeded into per-namespace `localStorage` on first open:
-  `reduceMotion`, `themeMode` (`auto`|`light`|`dark`), `showMarks`, `openOnReveal`. These seed only
+  `reduceMotion`, `themeMode` (`auto`|`light`|`dark`), `startMinimized`, `showMarks`, `openOnReveal`. These seed only
   where the reviewer has no stored preference yet — a returning reviewer's saved choice always wins
   (same seed-on-mount precedence as notes).
+  `startMinimized: true` minimizes only a fresh dock (no stored `NS:dock` state); saved open
+  and closed choices both win. Omitted or false keeps the existing open-by-default behavior.
 
 ## 0a. One settings file for all applications — `markup-mode.config.jsonc`
 
@@ -62,6 +64,7 @@ to change it:
   scripts/config.sh set shortcut "mod+shift+j"
   scripts/config.sh set keymap.addRef.mod shift
   scripts/config.sh set behavior.themeMode dark
+  scripts/config.sh set behavior.startMinimized true
   scripts/config.sh unset accent              # revert one key to the built-in default
   scripts/config.sh path | init | validate    # file path / create if absent / parse-check
   ```
@@ -82,6 +85,7 @@ to change it:
 | `keymap.toggle` / `keymap.addRef.mod` / `keymap.resizeUp.key` / `keymap.resizeDown.key` / `keymap.copyRef` | `keymap` | Key rebinding. |
 | `autoTheme` | `autoTheme` | Default true; set false to disable host-token sniffing. |
 | `behavior.reduceMotion` / `behavior.themeMode` / `behavior.showMarks` / `behavior.openOnReveal` | `prefs` | Initial runtime prefs seed (see `prefs` above). |
+| `behavior.startMinimized` | `prefs.startMinimized` | Default false. True minimizes a fresh dock only; any saved dock state wins. |
 
 `apply.sh` adds matching flags: **`--keymap KEY=CHORD`** (repeatable; `KEY` is
 `toggle`|`addRef`|`resizeUp`|`resizeDown`|`copyRef`), **`--config PATH`** (use a different settings

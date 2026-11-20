@@ -370,7 +370,7 @@ body.mm-armed ::selection{ background:var(--mm-accent-soft); }
   // Seed runtime prefs from the baked config (MarkupModeConfig.prefs) ONLY where
   // the reviewer has no stored preference yet — a returning reviewer's localStorage
   // always wins (matches the notes seed-on-mount precedence). reduceMotion / showMarks
-  // (-> pinsVisible) / openOnReveal seed PREFS here; themeMode seeds dockState.theme below.
+  // (-> pinsVisible) / openOnReveal seed PREFS here; themeMode / startMinimized seed dockState below.
   (function(){ var cp=CFG.prefs; if(!cp||typeof cp!=="object") return;
     if(cp.reduceMotion!=null && PREFS.reduceMotion==null) PREFS.reduceMotion=!!cp.reduceMotion;
     if(cp.showMarks!=null   && PREFS.pinsVisible==null)  PREFS.pinsVisible=cp.showMarks!==false;
@@ -403,6 +403,7 @@ body.mm-armed ::selection{ background:var(--mm-accent-soft); }
     // Seed initial theme mode from baked config ONLY on a fresh dock (no stored dock
     // state) and only if the reviewer hasn't already chosen a mode — localStorage wins.
     if(fresh && d.theme==null && CFG.prefs && typeof CFG.prefs==="object" && ["auto","light","dark"].indexOf(CFG.prefs.themeMode)>=0) d.theme={mode:CFG.prefs.themeMode};
+    if(fresh && CFG.prefs && typeof CFG.prefs==="object" && CFG.prefs.startMinimized===true) d.open=false;
     return d; }
   function saveDock(){ try{ localStorage.setItem(NS+":dock", JSON.stringify(dockState)); }catch(e){} }
   function getDraft(){ try{ return JSON.parse(localStorage.getItem(NS+":draft")||"null"); }catch(e){ return null; } }

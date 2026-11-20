@@ -150,7 +150,7 @@
     "behavior": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Initial runtime preferences baked into MarkupModeConfig.prefs. These seed the per-namespace localStorage prefs on first open of an artifact; once a reviewer changes a setting in the gear panel, their localStorage choice wins for that namespace.",
+      "description": "Initial runtime preferences baked into MarkupModeConfig.prefs. These seed per-namespace localStorage preferences or dock state on first open of an artifact; a reviewer's saved choice wins for that namespace.",
       "properties": {
         "reduceMotion": {
           "type": "boolean",
@@ -160,6 +160,11 @@
           "type": "string",
           "enum": ["auto", "light", "dark"],
           "description": "Initial appearance mode. Default auto (follows prefers-color-scheme / host)."
+        },
+        "startMinimized": {
+          "type": "boolean",
+          "default": false,
+          "description": "Start with the dock minimized only when no dock state is stored for the namespace. Saved open and closed choices always win. Default false (dock opens)."
         },
         "showMarks": {
           "type": "boolean",
