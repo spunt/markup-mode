@@ -814,7 +814,13 @@ body.mm-armed ::selection{ background:var(--mm-accent-soft); }
     ta.focus(); try{ ta.setSelectionRange(pos,pos); }catch(err){}
     saveDraft(); toast("Reference inserted");
   }
-  function copyReference(a, pos){ var t=refToken(a); if(navigator.clipboard){ navigator.clipboard.writeText(t).then(function(){ showRefChip(pos); }, function(){ showRefChip(pos); }); } else showRefChip(pos); }
+  function copyReference(a, pos){
+    var t=refToken(a);
+    function done(ok){ if(ok) showRefChip(pos); else toast("Copy failed — copy reference manually"); }
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(t).then(function(){ done(true); }, function(){ done(fallbackCopy(t)); });
+    } else done(fallbackCopy(t));
+  }
   function saveCurrent(){
     if(!pending) return;
     var text=popTA.value.trim(); if(!text){ popTA.focus(); return; }

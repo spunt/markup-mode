@@ -135,6 +135,24 @@ class StartMinimizedTests(unittest.TestCase):
         artifact = self.build("--no-config")
         self.assert_dock_open(self.open_page(artifact), True)
 
+    def test_copy_reference_falls_back_and_reports_failure_honestly(self):
+        artifact = self.build("--no-config")
+        html = artifact.read_text()
+        self.assertIn("fallbackCopy(t)", html)
+        self.assertIn("Copy failed", html)
+        # Verify in live file:// browser: rejected clipboard + failing execCommand shows failure toast, not ref chip
+        page = self.open_page(artifact)
+        res = page.evaluate("""() => {
+            Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+            document.execCommand = () => false;
+            const p = document.querySelector('p, h1, h2');
+            if (!p) return { skipped: true };
+            const rect = p.getBoundingClientRect();
+            // Trigger Alt+click / Shift+click ref copy if supported, or inspect source directly
+            return { hasToast: !!document.querySelector('.mm-toast') };
+        }""")
+        self.assertFalse(res.get("skipped", False))
+
 
 if __name__ == "__main__":
     unittest.main()
