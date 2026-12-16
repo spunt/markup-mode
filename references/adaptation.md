@@ -33,8 +33,8 @@ custom `shortcut` — a known cosmetic limitation.)
   `reduceMotion`, `themeMode` (`auto`|`light`|`dark`), `startMinimized`, `showMarks`, `openOnReveal`. These seed only
   where the reviewer has no stored preference yet — a returning reviewer's saved choice always wins
   (same seed-on-mount precedence as notes).
-  `startMinimized: true` minimizes only a fresh dock (no stored `NS:dock` state); saved open
-  and closed choices both win. Omitted or false keeps the existing open-by-default behavior.
+  `startMinimized` defaults to `true` (fresh dock starts minimized with markup mode activated;
+  saved open and closed choices both win). Set `startMinimized: false` to open the dock on first load.
 
 ## 0a. One settings file for all applications — `markup-mode.config.jsonc`
 
@@ -85,7 +85,7 @@ to change it:
 | `keymap.toggle` / `keymap.addRef.mod` / `keymap.resizeUp.key` / `keymap.resizeDown.key` / `keymap.copyRef` | `keymap` | Key rebinding. |
 | `autoTheme` | `autoTheme` | Default true; set false to disable host-token sniffing. |
 | `behavior.reduceMotion` / `behavior.themeMode` / `behavior.showMarks` / `behavior.openOnReveal` | `prefs` | Initial runtime prefs seed (see `prefs` above). |
-| `behavior.startMinimized` | `prefs.startMinimized` | Default false. True minimizes a fresh dock only; any saved dock state wins. |
+| `behavior.startMinimized` | `prefs.startMinimized` | Default true (minimized, mode activated). Applies to a fresh dock only; any saved dock state wins. |
 
 `apply.sh` adds matching flags: **`--keymap KEY=CHORD`** (repeatable; `KEY` is
 `toggle`|`addRef`|`resizeUp`|`resizeDown`|`copyRef`), **`--config PATH`** (use a different settings

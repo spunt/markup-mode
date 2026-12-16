@@ -163,8 +163,8 @@
         },
         "startMinimized": {
           "type": "boolean",
-          "default": false,
-          "description": "Start with the dock minimized only when no dock state is stored for the namespace. Saved open and closed choices always win. Default false (dock opens)."
+          "default": true,
+          "description": "Start with the dock minimized only when no dock state is stored for the namespace. Saved open and closed choices always win. Default true (minimized, with markup mode activated)."
         },
         "showMarks": {
           "type": "boolean",

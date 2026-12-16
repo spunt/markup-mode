@@ -20,7 +20,7 @@
 //       scripts/config.sh set shortcut "mod+shift+j"
 //       scripts/config.sh set keymap.addRef.mod shift
 //       scripts/config.sh set behavior.themeMode dark
-//       scripts/config.sh set behavior.startMinimized true
+//       scripts/config.sh set behavior.startMinimized false
 //       scripts/config.sh unset accent          # revert one key to default
 //
 // Run  scripts/config.sh list  to see every key and its resolved value.
@@ -36,7 +36,7 @@
 //   Host:      autoTheme
 //   Behavior:  behavior.reduceMotion  behavior.themeMode (auto|light|dark)
 //              behavior.showMarks  behavior.openOnReveal
-//              behavior.startMinimized (fresh dock only; saved open/closed wins)
+//              behavior.startMinimized (default true; fresh dock only; saved open/closed wins)
 //
 // The file ships intentionally empty (only $schema) so applying with it present
 // reproduces today's defaults. Add only the keys you want to override.

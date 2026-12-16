@@ -66,7 +66,7 @@
 
   <section>
     <h2>Try it</h2>
-    <p>Click <strong>Start Markup Mode</strong> in the dock or press <code>Cmd/Ctrl+Shift+K</code>. The dock opens as a right rail by default, can move left or float, and collapses to a bottom-right pill when minimized.</p>
+    <p>Markup Mode starts minimized to a bottom-right pill and activated so you can annotate right away (press <code>Esc</code> or <code>Cmd/Ctrl+Shift+K</code> to toggle). Click the pill to open the dock as a right rail, move it left, or float it.</p>
     <p>Leave a couple of notes, single-click a mark or dock row to reveal it, then double-click the mark or use the row edit button to revise it. Use <strong>Show Compiled</strong> to preview the Markdown, or export Markdown / reviewed HTML from the export menu.</p>
   </section>
 </main>
@@ -403,7 +403,7 @@ body.mm-armed ::selection{ background:var(--mm-accent-soft); }
     // Seed initial theme mode from baked config ONLY on a fresh dock (no stored dock
     // state) and only if the reviewer hasn't already chosen a mode — localStorage wins.
     if(fresh && d.theme==null && CFG.prefs && typeof CFG.prefs==="object" && ["auto","light","dark"].indexOf(CFG.prefs.themeMode)>=0) d.theme={mode:CFG.prefs.themeMode};
-    if(fresh && CFG.prefs && typeof CFG.prefs==="object" && CFG.prefs.startMinimized===true) d.open=false;
+    if(fresh && !(CFG.prefs && typeof CFG.prefs==="object" && CFG.prefs.startMinimized===false)) d.open=false;
     return d; }
   function saveDock(){ try{ localStorage.setItem(NS+":dock", JSON.stringify(dockState)); }catch(e){} }
   function getDraft(){ try{ return JSON.parse(localStorage.getItem(NS+":draft")||"null"); }catch(e){ return null; } }
@@ -475,7 +475,12 @@ body.mm-armed ::selection{ background:var(--mm-accent-soft); }
   function isVisibleTarget(node){ if(!node || node.nodeType!==1 || isOurs(node) || node===document.body || node===document.documentElement) return false;
     var r=rectOf(node); if(!r || r.width<1 || r.height<1) return false;
     var cs=getComputedStyle(node); return cs.display!=="none" && cs.visibility!=="hidden" && cs.pointerEvents!=="none"; }
-  function isControlTarget(node){ return !!(node && node.closest && node.closest('button,a[href],input,select,textarea,summary,[contenteditable="true"],[role="button"],[role="link"],[role="menuitem"],[role="tab"]')); }
+  var CONTROL_SEL='button,a[href],input,select,textarea,summary,[contenteditable="true"],[role="button"],[role="link"],[role="menuitem"],[role="tab"]';
+  var INLINE_TAG=/^(SPAN|A|CODE|EM|STRONG|B|I|U|S|SMALL|SUB|SUP|MARK|ABBR|TIME|KBD|SAMP|VAR|Q|CITE|DFN|LABEL|BR|WBR)$/;
+  var MEDIA_TAG=/^(IMG|SVG|CANVAS|VIDEO|AUDIO|IFRAME|PICTURE)$/;
+  var CONTAINER_TAG=/^(ARTICLE|SECTION|ASIDE|NAV|HEADER|FOOTER|FIGURE|LI|DETAILS|FIELDSET|FORM|DIALOG)$/;
+  function isControlTarget(node){ return !!(node && node.closest && node.closest(CONTROL_SEL)); }
+  function isControlSelf(node){ return !!(node && node.matches && node.matches(CONTROL_SEL)); }
   function isTablePart(node){ return !!(node && /^(TD|TH|TR|THEAD|TBODY|TFOOT|TABLE|CAPTION)$/.test(node.tagName)); }
   function tableRank(node){ var map={TD:6,TH:6,TR:5,THEAD:4,TBODY:4,TFOOT:4,CAPTION:4,TABLE:3}; return (node && map[node.tagName]) || 0; }
   function isProseBlock(node){ return !!(node && /^(P|LI|H1|H2|H3|H4|H5|H6|BLOCKQUOTE|PRE)$/.test(node.tagName)); }
@@ -483,6 +488,30 @@ body.mm-armed ::selection{ background:var(--mm-accent-soft); }
   function usefulClass(node){ if(!node || !node.classList || !node.classList.length) return false;
     var generic=/^(wrapper|container|inner|outer|content|row|col|grid|flex|stack|section|block|item|page|shell|layout|header|footer|main)$/i;
     return Array.prototype.some.call(node.classList, function(c){ return !generic.test(c) && !/^mm-/.test(c); }); }
+  function hasVisualBox(node){ if(!node || node.nodeType!==1) return false;
+    var cs=getComputedStyle(node), bg=cs.backgroundColor;
+    if(bg && bg!=="transparent" && !/^rgba\(\s*0\s*,\s*0\s*,\s*0\s*,\s*0\s*\)$/.test(bg)) return true;
+    if(((parseFloat(cs.borderTopWidth)||0)>0 && cs.borderTopStyle!=="none") ||
+       ((parseFloat(cs.borderRightWidth)||0)>0 && cs.borderRightStyle!=="none") ||
+       ((parseFloat(cs.borderBottomWidth)||0)>0 && cs.borderBottomStyle!=="none") ||
+       ((parseFloat(cs.borderLeftWidth)||0)>0 && cs.borderLeftStyle!=="none")) return true;
+    return !!(cs.boxShadow && cs.boxShadow!=="none"); }
+  function hasBlockChild(node){ if(!node || !node.children || !node.children.length) return false;
+    for(var i=0;i<node.children.length;i++){ var c=node.children[i]; if(c.nodeType===1 && !INLINE_TAG.test(c.tagName)) return true; }
+    return false; }
+  function isEnclosingContainer(node){ if(!node || node.nodeType!==1) return false;
+    var tag=node.tagName;
+    if(INLINE_TAG.test(tag) || MEDIA_TAG.test(tag)) return false;
+    if(CONTAINER_TAG.test(tag)) return true;
+    if(isProseBlock(node)) return false;
+    if(tag==="DIV" || tag==="UL" || tag==="OL" || tag==="DL"){
+      var meaningful=usefulClass(node) || hasMeaningfulAttrs(node) || hasVisualBox(node);
+      if(!meaningful) return false;
+      return hasBlockChild(node) || hasVisualBox(node);
+    }
+    return false; }
+  function isBroadContainer(node){ var r=rectOf(node); if(!r) return false;
+    return r.height>innerHeight*0.85 || (r.width>innerWidth*0.92 && r.height>innerHeight*0.6); }
   function isPageShellTarget(node){ if(!node || node.nodeType!==1 || node.getAttribute("data-mm-target")) return false;
     var tag=node.tagName, role=(node.getAttribute("role")||"").toLowerCase();
     if(tag==="MAIN" || role==="main") return true;
@@ -527,17 +556,31 @@ body.mm-armed ::selection{ background:var(--mm-accent-soft); }
     var raw=(e && e.target && e.target.nodeType===1) ? e.target : null;
     if(!raw || isOurs(raw)) return { el:null, chain:[], index:-1 };
     var path=pathFromEvent(e), inMarkdown=!!(raw.closest && raw.closest(".doc"));
-    var scored=path.map(function(n,i){ return { el:n, i:i, score:scoreTarget(n, raw, inMarkdown) }; }).filter(function(x){ return x.score>-20; });
     var hitTable = path.find(function(n){ return isTablePart(n); }) || (raw.closest && raw.closest("td,th,tr,thead,tbody,tfoot,caption,table"));
     if(hitTable){
       var tableChain=path.filter(function(n){ return isTablePart(n) || (scoreTarget(n, raw, inMarkdown)>-20 && n!==document.body && n!==document.documentElement); });
       if(tableChain.indexOf(hitTable)<0) tableChain.unshift(hitTable);
       return { el:hitTable, chain:tableChain, index:Math.max(0, tableChain.indexOf(hitTable)) };
     }
-    if(!scored.length) return { el:null, chain:[], index:-1 };
-    scored.sort(function(a,b){ return b.score-a.score || a.i-b.i; });
-    var best=scored[0].el, bestIdx=path.indexOf(best);
-    var chain=path.filter(function(n){ return scoreTarget(n, raw, inMarkdown)>-20; });
+    if(!path.length) return { el:null, chain:[], index:-1 };
+    // Prefer the innermost relevant target under the cursor: controls, Markdown prose blocks,
+    // media elements, or the first non-broad enclosing container element so parent cards/sections
+    // do not swallow child components (ArrowUp/ArrowDown still walks the full chain).
+    var best =
+      path.find(function(n){ return isControlSelf(n); }) ||
+      (inMarkdown && path.find(function(n){ return isProseBlock(n) && n.closest && n.closest(".doc"); })) ||
+      path.find(function(n){ return MEDIA_TAG.test(n.tagName); }) ||
+      path.find(function(n){ return isEnclosingContainer(n) && !isBroadContainer(n); }) ||
+      path.find(function(n){ return isProseBlock(n); }) ||
+      path.find(function(n){ return isEnclosingContainer(n); });
+    if(!best){
+      var scored=path.map(function(n,i){ return { el:n, i:i, score:scoreTarget(n, raw, inMarkdown) - (i*14) }; }).filter(function(x){ return x.score>-20; });
+      if(!scored.length) return { el:null, chain:[], index:-1 };
+      scored.sort(function(a,b){ return b.score-a.score || a.i-b.i; });
+      best=scored[0].el;
+    }
+    var chain=path.filter(function(n){ return n===best || isControlSelf(n) || isEnclosingContainer(n) || isProseBlock(n) || MEDIA_TAG.test(n.tagName) || scoreTarget(n, raw, inMarkdown)>-20; });
+    if(chain.indexOf(best)<0) chain.unshift(best);
     return { el:best, chain:chain, index:Math.max(0, chain.indexOf(best)) };
   }
   function setTargetChoice(choice, locked){ hoverEl=choice&&choice.el; targetChain=(choice&&choice.chain)||[]; targetIndex=(choice&&choice.index!=null)?choice.index:targetChain.indexOf(hoverEl); if(locked) lockedEl=hoverEl; }
@@ -1251,7 +1294,7 @@ body.mm-armed ::selection{ background:var(--mm-accent-soft); }
     return L.join("\n");
   }
 
-  function enterMode(){ if(mode) return; mode=true; hidePinTip(); document.body.classList.add("mm-armed"); handle.classList.add("mm-on"); openPanel();
+  function enterMode(opts){ if(mode) return; mode=true; hidePinTip(); document.body.classList.add("mm-armed"); handle.classList.add("mm-on"); if(!opts || opts.openPanel!==false) openPanel();
     document.addEventListener("mousemove", onMove, true);
     document.addEventListener("click", onClick, true);
     document.addEventListener("mouseup", onUp, true);
@@ -1614,7 +1657,7 @@ body.mm-armed ::selection{ background:var(--mm-accent-soft); }
     panel.classList.toggle("mm-open", dockState.open!==false);
     syncManualOrder(); saveDock(); recomputeOrdinals();
     notes.forEach(function(n){ buildVisuals(n); }); relabelPins();
-    applyDock(); refreshHighlights(); renderDock(); scheduleReposition();
+    applyDock(); refreshHighlights(); enterMode({openPanel:false});
   }
   if(document.readyState==="loading") document.addEventListener("DOMContentLoaded", mount); else mount();
 })();

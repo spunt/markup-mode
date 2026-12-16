@@ -77,7 +77,7 @@ DEFAULTS = {
     "keymap.copyRef": None,
     "behavior.reduceMotion": False,
     "behavior.themeMode": "auto",
-    "behavior.startMinimized": False,
+    "behavior.startMinimized": True,
     "behavior.showMarks": True,
     "behavior.openOnReveal": True,
 }

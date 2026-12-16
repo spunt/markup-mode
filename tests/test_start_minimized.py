@@ -84,9 +84,19 @@ class StartMinimizedTests(unittest.TestCase):
             self.assertEqual(page.evaluate("document.body.style.marginRight"), "")
             self.assertEqual(page.evaluate("document.body.style.marginLeft"), "")
 
+    def assert_mode_armed(self, page, expected):
+        self.assertEqual(
+            page.evaluate("document.body.classList.contains('mm-armed')"),
+            expected,
+        )
+        self.assertEqual(
+            page.locator(".mm-handle").evaluate("el => el.classList.contains('mm-on')"),
+            expected,
+        )
+
     def test_config_round_trip_and_invalid_value(self):
         self.assertEqual(self.config_command("get", "behavior.startMinimized").stdout.strip().lower(),
-                         "false")
+                         "true")
         for value in ("true", "false"):
             self.config_command("set", "behavior.startMinimized", value)
             settings = json.loads(self.config_command("read-json").stdout)
@@ -108,8 +118,9 @@ class StartMinimizedTests(unittest.TestCase):
             for stored in (None, {"open": True}, {"open": False}, {"mode": "float"}):
                 with self.subTest(default=value, stored=stored):
                     page = self.open_page(artifact, stored)
-                    expected = stored.get("open", True) if stored is not None else value != "true"
+                    expected = stored.get("open", True) if stored is not None else value == "false"
                     self.assert_dock_open(page, expected)
+                    self.assert_mode_armed(page, True)
 
     def test_reviewer_can_open_and_minimize_across_reloads(self):
         self.config_command("set", "behavior.startMinimized", "true")
@@ -117,6 +128,7 @@ class StartMinimizedTests(unittest.TestCase):
         self.assertIn('"startMinimized": true', artifact.read_text())
         page = self.open_page(artifact)
         self.assert_dock_open(page, False)
+        self.assert_mode_armed(page, True)
         screenshot = os.environ.get("MM_MINIMIZED_SCREENSHOT")
         if screenshot:
             page.screenshot(path=str(ROOT / screenshot))
@@ -130,10 +142,70 @@ class StartMinimizedTests(unittest.TestCase):
             "(ns) => localStorage.getItem(ns + ':dock')", NS,
         ))["open"], False)
 
-    def test_no_config_keeps_dock_open(self):
-        self.config_command("set", "behavior.startMinimized", "true")
+    def test_no_config_starts_minimized_and_activated(self):
+        self.config_command("set", "behavior.startMinimized", "false")
         artifact = self.build("--no-config")
-        self.assert_dock_open(self.open_page(artifact), True)
+        page = self.open_page(artifact)
+        self.assert_dock_open(page, False)
+        self.assert_mode_armed(page, True)
+
+    def test_element_selection_resolves_child_container_not_parent_card(self):
+        artifact = self.build("--no-config")
+        page = self.open_page(artifact)
+        self.assert_mode_armed(page, True)
+        page.evaluate("""() => {
+            const style = document.createElement('style');
+            style.textContent = `
+              .trace-steps { display: grid; gap: 10px; margin-top: 10px; }
+              .trace-step { display: grid; grid-template-columns: 145px 1fr; gap: 12px; padding: 10px 12px; background: #f4f2ec; border: 1px solid #d5cfc4; border-radius: 8px; }
+              .trace-tag { font-size: 11px; font-weight: 700; color: #4f46e5; text-transform: uppercase; }
+            `;
+            document.head.appendChild(style);
+            const article = document.createElement('article');
+            article.className = 'card';
+            article.id = 'example-sound16';
+            article.setAttribute('data-mm-target', '');
+            article.innerHTML = `
+              <div class="card-head">
+                <div class="card-title">Case A · Standing Preference Escalation (<code>sound#16</code>)</div>
+                <span class="badge">Verbatim Backlog Proof</span>
+              </div>
+              <p><em>"Why do I have to keep asking for vertical panels to be resizable?"</em></p>
+              <div class="trace-steps">
+                <div class="trace-step"><div class="trace-tag">3 · Feedback</div><div>Step 1 body.</div></div>
+                <div class="trace-step"><div class="trace-tag">2 · Decision</div><div>Step 2 body.</div></div>
+                <div class="trace-step"><div class="trace-tag">1 · Change &amp; Spec</div><div>Every future Sound layout OpenSpec <code>Change</code> inherits the rule.</div></div>
+              </div>
+            `;
+            document.querySelector('main').appendChild(article);
+        }""")
+        step3 = page.locator("#example-sound16 > div.trace-steps > div:nth-child(3)")
+        step3.scroll_into_view_if_needed()
+
+        # Hovering/clicking inline <code> inside bare <div> inside 3rd .trace-step resolves to .trace-step, not #example-sound16
+        step3.locator("code").click()
+        self.assertTrue(page.locator(".mm-pop").evaluate("el => el.classList.contains('mm-open')"))
+        self.assertIn("div.trace-step", page.locator(".mm-popwhere").text_content())
+        self.assertNotIn("article.card", page.locator(".mm-popwhere").text_content())
+        page.keyboard.press("Escape")
+
+        # Hovering/clicking .trace-tag leaf inside 3rd .trace-step also resolves to enclosing .trace-step
+        step3.locator(".trace-tag").click()
+        self.assertIn("div.trace-step", page.locator(".mm-popwhere").text_content())
+        page.keyboard.press("Escape")
+
+        # ArrowUp walks up from .trace-step -> .trace-steps -> article#example-sound16.card
+        step3.locator("code").hover()
+        page.keyboard.press("ArrowUp")
+        page.keyboard.press("ArrowUp")
+        step3.locator("code").click()
+        self.assertIn("article.card", page.locator(".mm-popwhere").text_content())
+        page.keyboard.press("Escape")
+
+        # Heading inside simple .card still resolves to enclosing .card (SMART2)
+        page.locator(".cards .card:first-child h3").click()
+        self.assertIn("div.card", page.locator(".mm-popwhere").text_content())
+        page.keyboard.press("Escape")
 
     def test_copy_reference_falls_back_and_reports_failure_honestly(self):
         artifact = self.build("--no-config")

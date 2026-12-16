@@ -86,20 +86,22 @@ scroll (capture-phase, to catch inner scroll containers), resize, and after any 
   3.18/2.36 — both failures). This resolves the deferred color-contrast residual.
 - **Comment mode** (`enterMode`/`exitMode`): toggles body `mm-armed`, attaches/detaches the
   per-interaction listeners (`mousemove`, `click`, `mouseup`, `keydown`, all capture-phase on
-  `document`). Off by default → zero interference with the host. **Navigation (reveal/select) does
-  NOT arm mode** — only creating or editing a note does.
+  `document`). Armed on mount (`enterMode({ openPanel: false })`) so fresh pages start minimized
+  and ready to annotate immediately; `Esc` or the toggle chord exits. **Navigation (reveal/select)
+  does NOT re-arm mode** once exited — only creating or editing a note does.
 - **Capture (`resolveIntentTarget`/`onUp`/`onClick`):** a non-collapsed selection on mouseup → text
   anchor (range cloned, `expandToWords()` snaps boundaries, `offsetInEl` records
   `startOff`/`endOff`). A click with no selection runs through `resolveIntentTarget()` before
   becoming an element anchor: candidates from the event path and related descendants painted at
-  the pointer are scored so real controls,
-  semantic/component boundaries, useful classes/attributes, and prose blocks beat anonymous wrapper
-  `div`/`span` nodes. `main`, `[role=main]`, and oversized page/root shells are excluded unless the
-  host explicitly opts them in with `data-mm-target`; this prevents page shells from outranking
-  descendants and leaves genuine empty shell space with no candidate. `onClick` turns that empty
-  result into a `general` anchor rather than fabricating an element location. `↑/↓` in `onModeKey`
-  walks the resolver's meaningful target chain rather than raw parent/first-child. In Markdown
-  previews (`.doc`), clicks on prose blocks (`p`, `li`,
+  the pointer are resolved innermost-first — table parts (`td`/`th` before `tr`/`table`), real
+  controls, Markdown `.doc` prose blocks, media elements, and then the first non-broad enclosing
+  container (`isEnclosingContainer`) — so outer cards/sections with IDs or `data-mm-target` do not
+  block selection of child components. `main`, `[role=main]`, and oversized page/root shells are
+  excluded unless the host explicitly opts them in with `data-mm-target`; this prevents page shells
+  from outranking descendants and leaves genuine empty shell space with no candidate. `onClick`
+  turns that empty result into a `general` anchor rather than fabricating an element location.
+  `↑/↓` in `onModeKey` walks the resolver's meaningful target chain rather than raw
+  parent/first-child. In Markdown previews (`.doc`), clicks on prose blocks (`p`, `li`,
   headings, `blockquote`, `pre`) become whole-block **text** anchors; links/images/tables/controls
   remain element anchors. Each opens the popup, or — if a popup is already open and the add-ref
   modifier is held — inserts a `[ref:]` (`insertRef`), or — if Copy-ref is enabled — copies a ref
@@ -210,8 +212,10 @@ scroll (capture-phase, to catch inner scroll containers), resize, and after any 
   float, dock-left, and dock-right. Clicking the icon for the current position is a no-op; clicking
   an inactive one calls `applyDock()` for that position immediately. The close "✕" was replaced with
   a **minimize glyph** (`aria-label="Minimize"`) that collapses the dock to the pill while preserving
-  the chosen dock position. First-open default is now `dockState.side = "right"` (right rail);
-  persisted `dockState.mode`, `side`, and `open` are loaded as-is (back-compat).
+  the chosen dock position. First-open default is minimized (`dockState.open = false`, with mode
+  activated) and expands to `dockState.side = "right"` (right rail) unless overridden by
+  `behavior.startMinimized: false`; persisted `dockState.mode`, `side`, and `open` are loaded
+  as-is (back-compat).
 
 - **Display-ordinal / sort system** (`orderedNotes`/`ordinalOf` — v7+): the number a user sees in a
   dock row, edit-popup header, compiled `.md`, and page-mark accessibility label is a **display
